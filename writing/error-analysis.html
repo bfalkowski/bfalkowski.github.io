@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="author" content="Bryan Falkowski">
+  <meta name="description" content="What error analysis is and how to run it on a coding agent, worked through one week of Claude Code Dev sessions in Building 58: read the traces, write notes in your own words, group them into failure modes, then decide for each one whether to fix it, count it in code or write an LLM judge.">
+  <title>Error Analysis on Claude Code Sessions | Bryan Falkowski</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@300;400;600;700&family=Roboto+Mono&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --text: #2c2c2c;
+      --muted: #666666;
+      --line: #e0e0e0;
+      --alt-bg: #fafafa;
+      --accent: #1d3f72;
+      --b58-amber: #e8a45c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: #fff; color: var(--text);
+      font: 17px/1.6 "Source Sans 3", "Source Sans Pro", sans-serif;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .topbar { border-bottom: 1px solid var(--line); padding: 14px 32px; }
+    .topbar .container { display: flex; justify-content: space-between; font-size: 15px; }
+    .topbar a.home { color: var(--text); font-weight: 600; }
+    .container { max-width: 760px; margin: 0 auto; }
+    article { padding: 48px 32px 64px; }
+    h1 { font-size: 36px; font-weight: 600; line-height: 1.2; margin: 0 0 10px; }
+    .byline { color: var(--muted); font-size: 15px; margin: 0 0 36px; }
+    h2 { font-size: 24px; font-weight: 700; margin: 44px 0 14px; }
+    p { margin: 0 0 14px; }
+    ul, ol { margin: 0 0 16px; padding-left: 24px; }
+    li { margin-bottom: 6px; }
+    .table-wrap { overflow-x: auto; margin: 0 0 18px; }
+    table { border-collapse: collapse; width: 100%; font-size: 15px; }
+    th, td { border: 1px solid var(--line); padding: 8px 12px; text-align: left; vertical-align: top; }
+    th { background: var(--alt-bg); font-weight: 600; }
+    td.num, th.num { text-align: right; white-space: nowrap; }
+    code { font-family: "Roboto Mono", ui-monospace, monospace; font-size: 0.9em; }
+    pre { background: var(--alt-bg); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; overflow-x: auto; font-size: 14px; line-height: 1.5; margin: 0 0 18px; }
+    blockquote { margin: 0 0 16px; padding: 4px 16px; border-left: 3px solid var(--line); color: #444; }
+    figure { margin: 0 0 22px; text-align: center; }
+    figure img { display: block; width: 100%; height: auto; border-radius: 6px; }
+    figure img.shot { border: 1px solid var(--line); }
+    figure svg { display: block; width: 100%; height: auto; }
+    figcaption { color: var(--muted); font-size: 15px; margin-top: 6px; }
+    .tldr { background: var(--alt-bg); border-left: 3px solid var(--accent); padding: 14px 18px; border-radius: 0 6px 6px 0; margin-bottom: 24px; }
+    .tldr p:last-child { margin-bottom: 0; }
+    aside.sidebar { background: #f6f8fb; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 0 6px 6px 0; padding: 16px 20px 4px; margin: 6px 0 28px; font-size: 16px; }
+    aside.sidebar .label { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 2px; }
+    aside.sidebar h3 { font-size: 20px; font-weight: 700; margin: 0 0 10px; }
+    footer { text-align: center; color: var(--muted); font-size: 14px; padding: 32px; border-top: 1px solid var(--line); }
+    @media (max-width: 720px) {
+      .topbar, article { padding-left: 16px; padding-right: 16px; }
+      h1 { font-size: 30px; }
+    }
+  </style>
+  <link rel="stylesheet" href="toc.css">
+  <script src="toc.js" defer></script>
+</head>
+<body>
+
+  <div class="topbar">
+    <div class="container">
+      <a class="home" href="../">Bryan Falkowski</a>
+      <a href="../#writing">All writing</a>
+    </div>
+  </div>
+
+  <article class="container">
+    <h1>Error Analysis on Claude Code Sessions</h1>
+    <p class="byline">Bryan Falkowski · December 4, 2026 · Follows <a href="building58-live.html">Building 58 Has a Front Door</a></p>
+
+    <div class="tldr">
+      <p>Error analysis is where evals should start. Before you write a check, you read what the system actually does: real traces, with notes in your own words, grouped into failure modes. It is usually taught on chatbot traces, and I ran it on a coding agent: one week of Building 58, 228 Claude Code sessions in which a Dev built a ticket, from November 26 to December 4, 2026.</p>
+      <p>Notes on 5 sessions became 8 failure modes, and a scan of all 228 sessions confirmed them. Seven of the 8 can be counted with a few lines of code, so the week produced seven tickets and at most one LLM judge. The same steps work on any set of Claude Code transcripts, to find the hooks, skills and instructions worth writing. The method is the error-discovery skill from the <a href="https://github.com/ai-evals-course/evals-skills">evals-skills</a> repo, run inside Claude Code.</p>
+    </div>
+
+    <p>An eval is a check that scores what an AI system did, either with code or with another model acting as a judge. Hamel Husain and Shreya Shankar put the order plainly in <a href="https://hamel.dev/blog/posts/evals-faq/why-is-error-analysis-so-important-in-llm-evals-and-how-is-it-performed.html">their evals FAQ</a>: "Error analysis helps you decide what evals to write in the first place." Nobody knows what to check until they have read what the system actually does.</p>
+    <p>Most examples of error analysis use chatbot traces. For a chatbot, a trace is a question and an answer. For a coding agent, one trace is 1 to 5 MB: a brief, hundreds of tool calls and results, and messages typed in from outside while it works.</p>
+    <p>This post puts together what I learned in the <a href="https://maven.com/parlance-labs/evals">AI Evals For Engineers &amp; PMs</a> course and Building 58, my room of Claude Code sessions. I wanted to show that error analysis works on more than chatbots, and how it ties in with Claude Code. In Building 58 the goal is a room whose traces show that each Dev works efficiently, that each handoff is clear, and that every guardrail holds, with nobody quietly loosening a test or skipping a gate to get to green.</p>
+
+    <figure>
+      <svg viewBox="0 0 720 230" role="img" aria-labelledby="flow-title flow-desc" xmlns="http://www.w3.org/2000/svg">
+        <title id="flow-title">The error analysis pipeline</title>
+        <desc id="flow-desc">Transcripts and room state are joined into a dataset. The dataset is clustered and sampled. A person reads the sample in a review app and writes notes. The notes are grouped into failure modes. Each mode is scanned across all sessions, by code or by an agent. The person accepts or dismisses each match. Each confirmed mode becomes a fix, a metric or a judge.</desc>
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d3f72"/></marker>
+        </defs>
+        <g font-family="Source Sans 3, Source Sans Pro, sans-serif" font-size="13" fill="#2c2c2c" text-anchor="middle">
+          <g stroke="#1d3f72" stroke-width="1.5" fill="#fff">
+            <rect x="10" y="20" width="150" height="70" rx="6"/>
+            <rect x="195" y="20" width="150" height="70" rx="6"/>
+            <rect x="380" y="20" width="150" height="70" rx="6"/>
+            <rect x="565" y="20" width="145" height="70" rx="6" fill="#fdf1e3" stroke="#e8a45c"/>
+            <rect x="565" y="140" width="145" height="70" rx="6"/>
+            <rect x="380" y="140" width="150" height="70" rx="6" fill="#fdf1e3" stroke="#e8a45c"/>
+            <rect x="195" y="140" width="150" height="70" rx="6"/>
+          </g>
+          <text x="85" y="48" font-weight="600">1 Collect</text><text x="85" y="66">transcripts + room state</text><text x="85" y="82" fill="#666">228 sessions</text>
+          <text x="270" y="48" font-weight="600">2 Cluster, sample</text><text x="270" y="66">17 features, 8 clusters</text><text x="270" y="82" fill="#666">20 sessions to start</text>
+          <text x="455" y="48" font-weight="600">3 Review app</text><text x="455" y="66">outcome kept hidden</text><text x="455" y="82" fill="#666">built by the skill</text>
+          <text x="637" y="48" font-weight="600">4 Notes</text><text x="637" y="66">free text, by a person</text><text x="637" y="82" fill="#666">5 sessions</text>
+          <text x="637" y="168" font-weight="600">5 Failure modes</text><text x="637" y="186">notes grouped</text><text x="637" y="202" fill="#666">8 modes</text>
+          <text x="455" y="168" font-weight="600">6 Scan all</text><text x="455" y="186">code, or an agent</text><text x="455" y="202" fill="#666">183 matches to review</text>
+          <text x="270" y="168" font-weight="600">7 Fix, count, judge</text><text x="270" y="186">one choice per mode</text><text x="270" y="202" fill="#666">7 tickets</text>
+          <g stroke="#1d3f72" stroke-width="1.5" marker-end="url(#arr)">
+            <line x1="160" y1="55" x2="192" y2="55"/><line x1="345" y1="55" x2="377" y2="55"/><line x1="530" y1="55" x2="562" y2="55"/>
+            <line x1="637" y1="90" x2="637" y2="137"/><line x1="565" y1="175" x2="533" y2="175"/><line x1="380" y1="175" x2="348" y2="175"/>
+          </g>
+        </g>
+      </svg>
+      <figcaption>A person writes the notes and accepts or dismisses every match. Claude, run by the error-discovery skill, does the rest. Amber steps need a person.</figcaption>
+    </figure>
+    <aside class="sidebar" aria-label="Sidebar: the words error analysis uses">
+      <p class="label">Sidebar</p>
+      <h3>The words error analysis uses</h3>
+      <ul>
+        <li><strong>Trace.</strong> The full record of one run: every input, model reply, tool call and result. Here, one trace is one Claude Code session.</li>
+        <li><strong>Open coding.</strong> Reading traces and writing a short note on each thing that looks wrong, in the reader's own words. The notes do not come from a list of categories.</li>
+        <li><strong>Axial coding.</strong> Grouping the notes into failure modes, each with a name and a one-line definition.</li>
+        <li><strong>Saturation.</strong> The point where reading more traces stops turning up new failure modes. It is the signal to stop reading.</li>
+        <li><strong>LLM judge.</strong> A model prompted to label each trace pass or fail for one failure mode. Its labels need their own check against a person's labels before its numbers can be trusted.</li>
+      </ul>
+    </aside>
+    <h2>Use the transcripts Claude Code already writes</h2>
+    <p>Error analysis starts with a set of traces, and Claude Code already writes them. Every session goes to a JSONL file, one event per line: each prompt, each model reply with its token usage, and each tool call and result, linked by ids. They need no tracing setup.</p>
+    <p>A transcript alone does not say how the work ended, so a small script joins each session to its outcome: whether the PR merged, the review verdicts and the fix rounds. The outcome stays hidden while reading. A reader who knows a session merged on the first try reads it more kindly, and a reader who knows it took four review rounds goes looking for blame.</p>
+
+    <h2>Cluster before you sample</h2>
+    <p>A random sample mostly shows the common case. So the skill computes features from what each session did, never from its outcome, such as time, tool calls, error rate and test runs. It clusters the sessions and takes the ones nearest each cluster's center, plus a few at random. Here that gave 8 clusters and a first sample of 20 sessions that covered every kind of work the room did that week.</p>
+
+    <figure>
+      <a href="error-analysis/cluster-map.png"><img class="shot" src="error-analysis/cluster-map.png" width="1600" height="1359" loading="lazy" alt="The map view of the review app. About two hundred small colored dots sit inside eight shaded hulls, one for each cluster. Large orange dots with dark edges mark the sessions in the sample, spread across every hull. The legend names the clusters with their sizes: Waiting and polling, repeated test runs, 7 sessions; Many non-zero exits, cheap, 42; Few tool calls, few steps, 24; Heavy git, scripted edits, 14; Little reading, shell-driven, 62; File reading, little shell, 18; Many steps, many tool calls, 49; Edit-tool edits, little shell, 7."></a>
+      <figcaption>Each dot is one of the 223 sessions in the first copy, placed by what it did, and the large dots are the sampled sessions, taken from every cluster.</figcaption>
+    </figure>
+    <h2>Build the review app for the trace you have</h2>
+    <p>Error analysis needs a fast way to read a trace and write a note on it. The error-discovery skill does not use a generic trace viewer. It builds a review app for the data at hand, and the <a href="https://github.com/ai-evals-course/evals-skills/blob/main/skills/error-discovery/SKILL.md">skill's instructions</a> say how, step by step:</p>
+    <ol>
+      <li><strong>Read the data.</strong> Claude reads 5 to 10 records and works out which parts a person needs to judge, which parts are metadata, and which roles a multi-turn trace has.</li>
+      <li><strong>Design the display.</strong> Each thing that varies gets one visual channel: a color for each role, tight spacing inside a step and more space between steps, and muted text only for boilerplate that repeats in every record.</li>
+      <li><strong>Build the app.</strong> One HTML page and a small Python server with no dependencies, with a review view, a map of the clusters and a progress view of the failure modes. It saves every note to disk as it is written.</li>
+    </ol>
+    <p>For a coding agent I added two things. The app splits the messages typed into a session by who wrote them: my own relay code, or Claude Code itself. It also puts a mark on the steps worth a look, such as a command that failed, a gap of ten minutes or more, or the same command run three times.</p>
+
+    <figure>
+      <a href="error-analysis/review-refusal.png"><img class="shot" src="error-analysis/review-refusal.png" width="1600" height="627" loading="lazy" alt="The review view of one Dev session. A Bash call runs sleep 1; echo waiting. The next step, a Monitor call, has a red mark that says command failed, and its result is a tool_use_error: the required parameter description is missing, because the tool's schema was not loaded. In the margin, a yellow note marked agent-written, accepted says: tool call refused by Claude Code, one wasted model step."></a>
+      <figcaption>A mark points at the step worth reading, and the note sits in the margin beside the text it names.</figcaption>
+    </figure>
+    <p>A common mistake is to trim the data to fit the viewer. My first dataset script cut every text at 6,000 characters, and every one of the 228 briefs is longer than that, so the most important prompt in each trace was cut in half.</p>
+
+    <h2>Write notes, not categories</h2>
+    <p>The reading step is called open coding. I read a session, select the passage that looks wrong, and write what I see in my own words. I do not pick from a list of categories, because a list made before reading finds only what I already expected.</p>
+    <p>My first note was on a relay message that had typed one message into the middle of another. I wrote "relay message is garbled, its text repeats inside itself".</p>
+
+    <figure>
+      <a href="error-analysis/review-relay.png"><img class="shot" src="error-analysis/review-relay.png" width="1600" height="505" loading="lazy" alt="Turn 5 of a Dev session in the review view. A prompt from the relay reads: A review of your PR started. Janice is reviewing commit, then the same sentence again, then the commit hash and You need not do anything now. Two passages are highlighted in yellow. The Dev replies that it is waiting for Janice's review. In the margin, one note says relay message is garbled, its text repeats inside itself, and a second note, marked agent-written, accepted, says the information-only message woke the Dev for a full model turn with no tool call."></a>
+      <figcaption>My first note on the garbled relay message, and below it an agent suggestion on the same prompt that I accepted after the scan.</figcaption>
+    </figure>
+    <p>That note is about my code, not the model. A coding agent's trace is partly written by the system around it: the brief, the relay's messages, the hooks and the test output. When the agent does something odd, the first question is what it was told.</p>
+
+    <h2>Group the notes, then check every session</h2>
+    <p>The next step is axial coding: grouping the notes into failure modes. After notes on 5 sessions, Claude grouped them into 8 failure modes, each with a name, a one-line definition and the notes it came from. The skill waits for about 5 annotated sessions on purpose, because earlier notes are too weak a signal of what the person counts as a failure.</p>
+
+    <figure>
+      <a href="error-analysis/failure-modes.png"><img class="shot" src="error-analysis/failure-modes.png" width="1600" height="797" loading="lazy" alt="The Failure modes panel of the Progress view, a treemap of eight colored boxes. The largest is Brief wording boxed in by size limits and phrase tests, with 6 notes, then Skill steps in the brief skipped, 5, Setup cost: packages installed per worktree, 3, Slow or missing local test feedback, 3, Relay message wrong or contradictory, 2, Tool call refused by Claude Code, 2, Information-only message wakes the Dev, 1, and Room tool refuses a call that breaks a brief rule, 1. Each box has a one-line definition and lists the notes it came from, with the session id after each note."></a>
+      <figcaption>Each box is a failure mode, sized by the number of notes behind it, and lists those notes so each grouping can be checked.</figcaption>
+    </figure>
+    <p>A failure mode named from 5 sessions is a guess about the rest, so each mode was scanned across all 228 sessions. Six modes were plain patterns, so a short script found them exactly. Two needed judgment, so one agent per mode read the candidate passages and kept the real ones.</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Failure mode</th><th class="num">Sessions (of 228)</th><th>Scan</th></tr></thead>
+        <tbody>
+          <tr><td>Setup cost: packages installed in each new worktree</td><td class="num">194</td><td>code</td></tr>
+          <tr><td>Tool call refused by Claude Code</td><td class="num">191</td><td>code</td></tr>
+          <tr><td>Information-only message wakes the Dev</td><td class="num">186</td><td>code</td></tr>
+          <tr><td>Skill steps in the brief skipped</td><td class="num">119</td><td>code</td></tr>
+          <tr><td>Slow or missing local test feedback</td><td class="num">23</td><td>agent</td></tr>
+          <tr><td>Room tool refuses a call that breaks a brief rule</td><td class="num">12</td><td>code</td></tr>
+          <tr><td>Brief wording boxed in by size limits and phrase tests</td><td class="num">10</td><td>agent</td></tr>
+          <tr><td>Relay message wrong or contradictory</td><td class="num">2</td><td>code</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The rare mode stays on the list. Two garbled relay messages in 228 sessions is rare, but each one gives a Dev two orders that contradict each other, in one prompt.</p>
+
+    <h2>Decide for each mode: fix it, count it, or judge it</h2>
+    <p>This is the step where error analysis turns into evals. The evals-skills repo has skills for it: <code>write-code-eval</code> for checks in code, <code>write-judge-prompt</code> for LLM judges, and <code>validate-evaluator</code> to check a judge against a person's labels. Before reaching for any of them, each mode gets one question. Is this a fault in my own code that I should fix, a pattern I should count, or a judgment only a model can make?</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Failure mode</th><th>Fix</th><th>Count it in code</th><th>Judge?</th></tr></thead>
+        <tbody>
+          <tr><td>Setup cost</td><td>Link installed packages into each worktree (<a href="https://github.com/bfalkowski/Building58/issues/1088">#1088</a>)</td><td><code>npm ci</code> per session</td><td>no</td></tr>
+          <tr><td>Tool call refused</td><td>Brief line and Monitor up front (<a href="https://github.com/bfalkowski/Building58/issues/1093">#1093</a>)</td><td>refusals by kind</td><td>no</td></tr>
+          <tr><td>Information-only wake-up, wrong relay message</td><td>Stop typing them, one message per prompt (<a href="https://github.com/bfalkowski/Building58/issues/1092">#1092</a>)</td><td>prompts answered with no tool call</td><td>no</td></tr>
+          <tr><td>Skill steps skipped</td><td>Measure which skills ran (<a href="https://github.com/bfalkowski/Building58/issues/1094">#1094</a>)</td><td>skills asked for, against skills run</td><td>no</td></tr>
+          <tr><td>Brief size limits</td><td>Test that the brief arrives whole (<a href="https://github.com/bfalkowski/Building58/issues/1089">#1089</a>)</td><td>not needed once the limits are gone</td><td>no</td></tr>
+          <tr><td>Room tool refuses a brief rule</td><td>Small brief change</td><td>refusals of <code>ticket.js</code></td><td>no</td></tr>
+          <tr><td>Slow local test feedback</td><td>Open</td><td>minutes spent waiting</td><td>maybe, to tell normal waiting from a stall</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Seven of the eight need no judge. The person still had to find each mode by reading. No script would have found that the brief's size limit protects nothing, because the relay sends every brief whole. But once the failure has a name, a pattern counts it exactly, every day, for nothing.</p>
+    <p>My intent is to avoid LLM judges at all costs, because they are expensive and difficult to calibrate (see my primer on <a href="judge-score.html">TPR and TNR for LLM judges</a>). So it was a relief to see how many of the failure modes could be addressed in code.</p>
+    <p>Reading also changed what one mode was about. Claude Code refused Dev tool calls in 191 sessions, most often a command with a sleep in front of it, and I expected the cost to be tokens. Those refusals used about 2.4% of the week's tokens. The real cost was in the measurements: they are 375 of the 720 tool errors in all the traces, so any metric of tool errors would mostly measure this noise.</p>
+
+    <h2>Limits</h2>
+    <p>This is one room, one repo and one week, with one person reviewing. The stakes are a project with one user, not a production system.</p>
+    <ul>
+      <li>I wrote 4 of the first notes myself. Claude wrote the rest at my request, as it walked me through sessions, and I read and kept them.</li>
+      <li>I accepted all 183 suggestions from the scan at once. For the code-matched modes the patterns are exact. "Slow local test feedback" may be normal waiting, not a failure.</li>
+      <li>The counts for sessions I did not read are matches, not confirmed failures.</li>
+      <li>The transcripts hold real code, paths and ticket text, so they are not published, and this post quotes short passages only.</li>
+    </ul>
+
+    <h2>Try it on your own agent</h2>
+    <ol>
+      <li>Find your transcripts. Claude Code already writes one JSONL file per session under <code>~/.claude/projects</code>, and it deletes old ones after a set number of days, so copy them first.</li>
+      <li>Join each session to its outcome, such as merged or not and review rounds, and save one record per session in a single JSONL file.</li>
+      <li>Build the review interface. Install the error-discovery skill, then ask Claude Code to run error analysis on your file, for example "Can you help me do error analysis on sessions.jsonl?" It reads the data, builds the app and picks the first sample from clusters plus a few at random. Ask it to keep the outcome hidden while you read.
+        <pre><code>npx skills add https://github.com/ai-evals-course/evals-skills --skill error-discovery</code></pre></li>
+      <li>Read 5 sessions and write notes in your own words. Read the brief and every message your system typed in before you blame the model. Keep reading new samples until they stop turning up new failure modes.</li>
+      <li>Let the skill group the notes into failure modes and scan every session for each one. Check every quote against the source.</li>
+      <li>For each mode, choose: fix your own code, count it with code, or write a judge. Try code first.</li>
+    </ol>
+
+    <h2>Where else to use it</h2>
+    <p>Building 58 is one room, but every Claude Code user already has these traces. The same steps find things any setup can act on, and most of them end in code or configuration, not in a judge.</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>What to look for</th><th>What it becomes</th><th>Example</th></tr></thead>
+        <tbody>
+          <tr><td>A mistake the agent repeats in many sessions, which code can spot</td><td>A hook that catches it at the tool call</td><td>A sleep in front of a command, refused in 179 of 228 sessions</td></tr>
+          <tr><td>A procedure the agent works out again in each session</td><td>A skill, written once</td><td>Waiting on CI: <code>gh pr checks</code> in 223 sessions, the room's wait helper in 55, a hand-written sleep loop in 117</td></tr>
+          <tr><td>A way of working that the sessions that went well have in common</td><td>A line in the brief or <code>CLAUDE.md</code></td><td>85 sessions merged with no fix round, and 132 after one or more</td></tr>
+          <tr><td>A place where a person had to interrupt, correct or repeat an instruction</td><td>A clearer instruction, a prompt template or a <code>CLAUDE.md</code> line</td><td>"No, I meant", an interrupted tool call, context explained again after a compaction</td></tr>
+          <tr><td>A permission prompt that is always approved or always denied</td><td>An allow rule, a deny rule or a hook</td><td>32 denied permission requests in this week's traces</td></tr>
+          <tr><td>A step where a guardrail or a handoff could fail</td><td>An LLM judge, checked against a person's labels</td><td>A fix that weakens the test that caught it, or a handoff that does not say what the person must decide</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Hooks are the most direct use, because the failure is already a pattern in code. The check that counts a mode in the scan can also be the check in a hook that stops it.</p>
+    <p>Skills come from the procedures the agents keep rebuilding. Waiting on CI is the clearest case in this week's data. Only 55 sessions used the wait helper the brief names, and 117 wrote their own loop with a sleep in it.</p>
+    <p>Working patterns come from the outcome that stays hidden while reading. Once the failure modes are known, the sessions can be split by outcome, and reading a sample from each group the same way shows what the sessions that went well do differently.</p>
+    <p>The human side of a session is a trace too. The places where a person had to stop the agent, correct it or explain the same thing twice point to unclear instructions or missing context, and that makes the method useful for coaching a team on how they work with Claude Code. It needs the team's consent, and the notes should be about practices, not people.</p>
+    <p>Judges come last. The questions a pattern cannot answer are the ones about guardrails and handoffs: did a self-review find anything, did a handoff say what the person needs to decide, and did a fix solve the problem or weaken the test that caught it? Those need a model to read the session, and a check of that model against a person's labels before its numbers are trusted.</p>
+
+    <h2>References</h2>
+    <ul>
+      <li><a href="https://maven.com/parlance-labs/evals">AI Evals For Engineers &amp; PMs</a>, the course by Hamel Husain and Shreya Shankar</li>
+      <li><a href="https://hamel.dev/blog/posts/evals-faq/">AI Evals: Everything You Need to Know</a>, their FAQ, including <a href="https://hamel.dev/blog/posts/evals-faq/why-is-error-analysis-so-important-in-llm-evals-and-how-is-it-performed.html">why error analysis is so important</a></li>
+      <li><a href="https://github.com/ai-evals-course/evals-skills">evals-skills</a>, the skills for building product-specific evals, including error-discovery. I used <a href="https://github.com/bfalkowski/evals-skills">my fork</a>.</li>
+      <li><a href="https://youtu.be/tqUDjc1HzO4">Shreya Shankar's walkthrough</a> of the error-discovery skill, linked from the evals-skills README</li>
+      <li><a href="https://github.com/bfalkowski/Building58">Building58</a>, the code</li>
+      <li><a href="https://github.com/bfalkowski/Building58/issues/1093">#1093</a> Stop Claude Code refusing Dev tool calls: sleep and Monitor</li>
+      <li><a href="building58-live.html">Building 58 Has a Front Door</a>, the previous post</li>
+    </ul>
+
+  </article>
+
+  <footer>&copy; 2026 Bryan Falkowski · <a href="../">Home</a></footer>
+
+</body>
+</html>
