@@ -6,6 +6,15 @@
   <meta name="author" content="Bryan Falkowski">
   <meta name="description" content="What error analysis is and how to run it on a coding agent, worked through one week of Claude Code Dev sessions in Building 58: read the traces, write notes in your own words, group them into failure modes, then decide for each one whether to fix it, count it in code or write an LLM judge.">
   <title>Error Analysis on Claude Code Sessions | Bryan Falkowski</title>
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Error Analysis on Claude Code Sessions">
+  <meta property="og:description" content="Every Claude Code session already leaves a full trace on disk. How to read those traces with error analysis, and why almost everything it found could be fixed or counted in code, with no LLM judge.">
+  <meta property="og:url" content="https://bfalkowski.github.io/writing/error-analysis.html">
+  <meta property="og:image" content="https://bfalkowski.github.io/writing/error-analysis/cover-og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="627">
+  <meta property="og:image:alt" content="A cartoon of a man at a desk reading a long paper scroll labeled session.jsonl and sticking a note on it, while small white robots pin sticky notes into groups on a board titled Failure modes, beside a whiteboard that reads Hook, checked, Skill, checked, Judge, unchecked.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@300;400;600;700&family=Roboto+Mono&display=swap" rel="stylesheet">
@@ -80,6 +89,11 @@
       <p>Every Claude Code session already leaves a full trace on disk. Error analysis is how you read those traces: go through real sessions, write down what went wrong in your own words, and group the notes into failure modes before you decide what to measure.</p>
       <p>I ran it on a week of Building 58, my project where autonomous Claude Code sessions work as a team to file, build and review tickets. Almost everything it found could be fixed or counted in code, with no LLM judge. This post shows the steps, and where else they help: hooks, skills and clearer instructions for any Claude Code setup.</p>
     </div>
+
+    <figure>
+      <img src="error-analysis/cover.jpg" width="1600" height="905" alt="A cartoon of a man at a desk reading a long paper scroll labeled session.jsonl and sticking a note on it, while small white robots pin sticky notes into groups on a board titled Failure modes, beside a whiteboard that reads Hook, checked, Skill, checked, Judge, unchecked.">
+      <figcaption>Read the session, write the note, group the notes into failure modes, and then decide what each one becomes.</figcaption>
+    </figure>
 
     <p>An eval is a check that scores what an AI system did, either with code or with another model acting as a judge. Hamel Husain and Shreya Shankar put the order plainly in <a href="https://hamel.dev/blog/posts/evals-faq/why-is-error-analysis-so-important-in-llm-evals-and-how-is-it-performed.html">their evals FAQ</a>: "Error analysis helps you decide what evals to write in the first place." Nobody knows what to check until they have read what the system actually does.</p>
     <p>Most examples of error analysis use chatbot traces. For a chatbot, a trace is a question and an answer. For a coding agent, one trace is 1 to 5 MB: a brief, hundreds of tool calls and results, and messages typed in from outside while it works.</p>
