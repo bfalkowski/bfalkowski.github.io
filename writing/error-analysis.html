@@ -133,11 +133,12 @@
     <p>A transcript alone does not say how the work ended, so a small script joins each session to its outcome: whether the PR merged, the review verdicts and the fix rounds. The outcome stays hidden while reading. A reader who knows a session merged on the first try reads it more kindly, and a reader who knows it took four review rounds goes looking for blame.</p>
 
     <h2>Cluster before you sample</h2>
-    <p>A random sample mostly shows the common case. So the skill computes features from what each session did, never from its outcome, such as time, tool calls, error rate and test runs. It clusters the sessions and takes the ones nearest each cluster's center, plus a few at random. Here that gave 8 clusters and a first sample of 20 sessions that covered every kind of work the room did that week.</p>
+    <p>A random sample mostly shows the common case. So the skill computes features from what each session did, never from its outcome. Here a script computed 17 features per session, such as time, tool calls, error rate and test runs, scaled them, and grouped the sessions with k-means into 8 clusters, inside the 6 to 10 the skill aims for. The first sample took the two sessions nearest each cluster's center, 16 in all, plus 4 at random.</p>
+    <p>This picks a diverse sample, so the first 20 sessions cover every kind of work the room did that week. It does not estimate how often a failure happens. The scan of every session does that later.</p>
 
     <figure>
       <a href="error-analysis/cluster-map.png"><img class="shot" src="error-analysis/cluster-map.png" width="1600" height="1359" loading="lazy" alt="The map view of the review app. About two hundred small colored dots sit inside eight shaded hulls, one for each cluster. Large orange dots with dark edges mark the sessions in the sample, spread across every hull. The legend names the clusters with their sizes: Waiting and polling, repeated test runs, 7 sessions; Many non-zero exits, cheap, 42; Few tool calls, few steps, 24; Heavy git, scripted edits, 14; Little reading, shell-driven, 62; File reading, little shell, 18; Many steps, many tool calls, 49; Edit-tool edits, little shell, 7."></a>
-      <figcaption>Each dot is one of the 223 sessions in the first copy, placed by what it did, and the large dots are the sampled sessions, taken from every cluster.</figcaption>
+      <figcaption>Each dot is one of the 223 sessions in the first copy of the transcripts, placed by what it did, and the large dots are the sampled sessions, taken from every cluster. The 5 newest sessions came later and are not on the map.</figcaption>
     </figure>
     <h2>Build the review app for the trace you have</h2>
     <p>Error analysis needs a fast way to read a trace and write a note on it. The error-discovery skill does not use a generic trace viewer. It builds a review app for the data at hand, and the <a href="https://github.com/ai-evals-course/evals-skills/blob/main/skills/error-discovery/SKILL.md">skill's instructions</a> say how, step by step:</p>
@@ -175,7 +176,7 @@
 
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Failure mode</th><th class="num">Sessions (of 228)</th><th>Scan</th></tr></thead>
+        <thead><tr><th>Failure mode</th><th class="num">Sessions with a match (of 228)</th><th>Scan</th></tr></thead>
         <tbody>
           <tr><td>Setup cost: packages installed in each new worktree</td><td class="num">194</td><td>code</td></tr>
           <tr><td>Tool call refused by Claude Code</td><td class="num">191</td><td>code</td></tr>
@@ -188,6 +189,7 @@
         </tbody>
       </table>
     </div>
+    <p>These counts are matches, not confirmed failures. I read 5 sessions closely, and a pattern or an agent found the rest. Five sessions is also the skill's threshold for the first scan, not saturation. A scan finds more of the modes already named, so new kinds of failure still need more reading.</p>
     <p>The rare mode stays on the list. Two garbled relay messages in 228 sessions is rare, but each one gives a Dev two orders that contradict each other, in one prompt.</p>
 
     <h2>Decide for each mode: fix it, count it, or judge it</h2>
@@ -209,13 +211,13 @@
     </div>
     <p>Seven of the eight need no judge. The person still had to find each mode by reading. No script would have found that the brief's size limit protects nothing, because the relay sends every brief whole. But once the failure has a name, a pattern counts it exactly, every day, for nothing.</p>
     <p>My intent is to avoid LLM judges at all costs, because they are expensive and difficult to calibrate (see my primer on <a href="judge-score.html">TPR and TNR for LLM judges</a>). So it was a relief to see how many of the failure modes could be addressed in code.</p>
-    <p>Reading also changed what one mode was about. Claude Code refused Dev tool calls in 191 sessions, most often a command with a sleep in front of it, and I expected the cost to be tokens. Those refusals used about 2.4% of the week's tokens. The real cost was in the measurements: they are 375 of the 720 tool errors in all the traces, so any metric of tool errors would mostly measure this noise.</p>
+    <p>Reading also changed what one mode was about. Claude Code refused Dev tool calls in 191 sessions. The most common refusal was a command with a sleep in front of it, in 179 sessions. I expected the cost to be tokens, but the refusals used about 2.4% of the week's tokens. The real cost was in the measurements: they are 375 of the 720 tool errors in all the traces, so any metric of tool errors would mostly measure this noise.</p>
 
     <h2>Limits</h2>
     <p>This is one room, one repo and one week, with one person reviewing. The stakes are a project with one user, not a production system.</p>
     <ul>
       <li>I wrote 4 of the first notes myself. Claude wrote the rest at my request, as it walked me through sessions, and I read and kept them.</li>
-      <li>I accepted all 183 suggestions from the scan at once. For the code-matched modes the patterns are exact. "Slow local test feedback" may be normal waiting, not a failure.</li>
+      <li>I accepted all 183 suggestions from the scan at once. The code patterns are exact, but I did not test them against labeled examples or sample the matches for false positives. "Slow local test feedback" may be normal waiting, not a failure.</li>
       <li>The counts for sessions I did not read are matches, not confirmed failures.</li>
       <li>The transcripts hold real code, paths and ticket text, so they are not published, and this post quotes short passages only.</li>
     </ul>
@@ -252,6 +254,7 @@
     <p>Working patterns come from the outcome that stays hidden while reading. Once the failure modes are known, the sessions can be split by outcome, and reading a sample from each group the same way shows what the sessions that went well do differently.</p>
     <p>The human side of a session is a trace too. The places where a person had to stop the agent, correct it or explain the same thing twice point to unclear instructions or missing context, and that makes the method useful for coaching a team on how they work with Claude Code. It needs the team's consent, and the notes should be about practices, not people.</p>
     <p>Judges come last. The questions a pattern cannot answer are the ones about guardrails and handoffs: did a self-review find anything, did a handoff say what the person needs to decide, and did a fix solve the problem or weaken the test that caught it? Those need a model to read the session, and a check of that model against a person's labels before its numbers are trusted.</p>
+    <p>Put together, this is how I want to build Building 58, and the same loop fits any agent system. Run the agents on real work, read the traces, name the failures, change the code, hooks, skills and instructions, and add checks that show whether each change worked. Then do it again with the next week of sessions.</p>
 
     <h2>References</h2>
     <ul>
