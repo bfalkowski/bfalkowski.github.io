@@ -119,7 +119,6 @@
       <figcaption>A person writes the notes and accepts or dismisses every match. Claude, run by the error-discovery skill, does the rest. Amber steps need a person.</figcaption>
     </figure>
     <aside class="sidebar" aria-label="Sidebar: the words error analysis uses">
-      <p class="label">Sidebar</p>
       <h3>The words error analysis uses</h3>
       <ul>
         <li><strong>Trace.</strong> The full record of one run: every input, model reply, tool call and result. Here, one trace is one Claude Code session.</li>
@@ -130,7 +129,7 @@
       </ul>
     </aside>
     <h2>Use the transcripts Claude Code already writes</h2>
-    <p>Error analysis starts with a set of traces, and Claude Code already writes them. Every session goes to a JSONL file, one event per line: each prompt, each model reply with its token usage, and each tool call and result, linked by ids. They need no tracing setup.</p>
+    <p>Error analysis starts with a set of traces, and Claude Code already writes them. Every session goes to a JSONL file under <code>~/.claude/projects/</code>, one folder per project and one file per session (see <a href="https://code.claude.com/docs/en/claude-directory">the .claude directory</a> in the Claude Code docs). Each line is one event: each prompt, each model reply with its token usage, and each tool call and result, linked by ids. The transcripts need no tracing setup.</p>
     <p>A transcript alone does not say how the work ended, so a small script joins each session to its outcome: whether the PR merged, the review verdicts and the fix rounds. The outcome stays hidden while reading. A reader who knows a session merged on the first try reads it more kindly, and a reader who knows it took four review rounds goes looking for blame.</p>
 
     <h2>Cluster before you sample</h2>
@@ -223,7 +222,7 @@
 
     <h2>Try it on your own agent</h2>
     <ol>
-      <li>Find your transcripts. Claude Code already writes one JSONL file per session under <code>~/.claude/projects</code>, and it deletes old ones after a set number of days, so copy them first.</li>
+      <li>Find your transcripts. Claude Code writes one JSONL file per session under <code>~/.claude/projects/</code> and <a href="https://code.claude.com/docs/en/data-usage">keeps them for 30 days by default</a>, so copy them first, or raise <a href="https://code.claude.com/docs/en/settings"><code>cleanupPeriodDays</code></a>. They are plain text and hold whatever the sessions read, so keep the copy private.</li>
       <li>Join each session to its outcome, such as merged or not and review rounds, and save one record per session in a single JSONL file.</li>
       <li>Build the review interface. Install the error-discovery skill, then ask Claude Code to run error analysis on your file, for example "Can you help me do error analysis on sessions.jsonl?" It reads the data, builds the app and picks the first sample from clusters plus a few at random. Ask it to keep the outcome hidden while you read.
         <pre><code>npx skills add https://github.com/ai-evals-course/evals-skills --skill error-discovery</code></pre></li>
@@ -260,6 +259,7 @@
       <li><a href="https://hamel.dev/blog/posts/evals-faq/">AI Evals: Everything You Need to Know</a>, their FAQ, including <a href="https://hamel.dev/blog/posts/evals-faq/why-is-error-analysis-so-important-in-llm-evals-and-how-is-it-performed.html">why error analysis is so important</a></li>
       <li><a href="https://github.com/ai-evals-course/evals-skills">evals-skills</a>, the skills for building product-specific evals, including error-discovery. I used <a href="https://github.com/bfalkowski/evals-skills">my fork</a>.</li>
       <li><a href="https://youtu.be/tqUDjc1HzO4">Shreya Shankar's walkthrough</a> of the error-discovery skill, linked from the evals-skills README</li>
+      <li>Claude Code docs: <a href="https://code.claude.com/docs/en/claude-directory">the .claude directory</a>, <a href="https://code.claude.com/docs/en/data-usage">data usage</a> and <a href="https://code.claude.com/docs/en/settings">settings</a></li>
       <li><a href="https://github.com/bfalkowski/Building58">Building58</a>, the code</li>
       <li><a href="https://github.com/bfalkowski/Building58/issues/1093">#1093</a> Stop Claude Code refusing Dev tool calls: sleep and Monitor</li>
       <li><a href="building58-live.html">Building 58 Has a Front Door</a>, the previous post</li>
